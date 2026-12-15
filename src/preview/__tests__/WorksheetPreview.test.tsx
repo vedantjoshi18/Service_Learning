@@ -6,6 +6,7 @@ import { renderMultipleVersionsHtml } from '../../render/render-multiple';
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 jest.mock('react-native', () => ({ Text: 'Text' }));
 jest.mock('react-native-webview', () => ({ WebView: 'WebView' }));
+jest.mock('@expo/dom-webview', () => ({ DomWebView: 'DomWebView' }));
 
 // Bun needs both native mocks registered before loading the component.
 declare const require: (id: string) => typeof import('../WorksheetPreview');
@@ -47,6 +48,18 @@ test('fits and scrolls a long document without dropping pages', () => {
   expect(preview.toJSON()).toMatchObject({
     props: { source: { html }, scalesPageToFit: true, scrollEnabled: true },
   });
+});
+
+test('Android isolates the original worksheet in a local sandbox without exporting', () => {
+  const AndroidPreview = require('../WorksheetPreview.android').WorksheetPreview;
+  const html = '<p title="A &amp; B">Δ</p>'.repeat(100);
+  act(() => { preview = create(<AndroidPreview html={html} />); });
+  const uri: string = preview.root.findByProps({ accessibilityLabel: 'Worksheet preview' }).props.source.uri;
+  expect(uri).toMatch(/^data:text\/html;charset=utf-8,/);
+  const document = decodeURIComponent(uri.slice(uri.indexOf(',') + 1));
+  expect(document).toContain('sandbox=""');
+  const content = document.match(/srcdoc="([^"]*)"/)?.[1];
+  expect(content?.replaceAll('&quot;', '"').replaceAll('&amp;', '&')).toBe(html);
 });
 
 test('disables scripts and rejects navigation away from local HTML', () => {

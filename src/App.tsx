@@ -1,8 +1,8 @@
 // story: e01s01
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
-  Modal,
+  BackHandler,
   Text,
   TextInput,
   Button,
@@ -75,6 +75,14 @@ export default function App() {
   // story: e02s06
   const [previewHtml, setPreviewHtml] = useState<string | null>(null);
   const closePreview = () => setPreviewHtml(null);
+  useEffect(() => {
+    if (previewHtml === null) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setPreviewHtml(null);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [previewHtml]);
 
   const buildTemplate = () => {
     if (templateId === 'alphabet') {
@@ -139,6 +147,15 @@ export default function App() {
       Alert.alert('Share failed', message || 'Unknown error');
     }
   };
+
+  if (previewHtml !== null) {
+    return (
+      <View style={styles.preview}>
+        <Button title="Back to editing" accessibilityLabel="Back to editing" onPress={closePreview} />
+        <WorksheetPreview html={previewHtml} />
+      </View>
+    );
+  }
 
   return (
     <ScrollView style={styles.container} accessibilityLabel="Worksheet App" keyboardShouldPersistTaps="handled">
@@ -237,14 +254,6 @@ export default function App() {
 
       <Button title="Preview Worksheet" accessibilityLabel="Preview Worksheet"
         onPress={() => handleWorksheet('preview')} />
-      {previewHtml !== null && (
-        <Modal animationType="slide" onRequestClose={closePreview}>
-          <View style={styles.preview}>
-            <Button title="Back to editing" accessibilityLabel="Back to editing" onPress={closePreview} />
-            <WorksheetPreview html={previewHtml} />
-          </View>
-        </Modal>
-      )}
       <View style={styles.shareRow}>
         <Button
           title="Generate PDF"

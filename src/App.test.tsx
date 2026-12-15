@@ -6,7 +6,7 @@ import { act, create, ReactTestInstance, ReactTestRenderer } from 'react-test-re
 
 jest.mock('react-native', () => ({
   View: 'View',
-  Modal: 'Modal',
+  BackHandler: { addEventListener: jest.fn(() => ({ remove: jest.fn() })) },
   Text: 'Text',
   TextInput: 'TextInput',
   Button: 'Button',
@@ -75,12 +75,28 @@ async function pressAsync(component: ReactTestInstance) {
 }
 
 describe('App', () => {
+  it('handles Android Back only while the preview is open', () => {
+    const { BackHandler } = require<typeof import('react-native')>('react-native');
+    const listen = BackHandler.addEventListener as jest.MockedFunction<typeof BackHandler.addEventListener>;
+    const root = renderApp().root;
+    press(findByLabel(root, 'Preview Worksheet')[0]);
+    const [event, goBack] = listen.mock.calls[listen.mock.calls.length - 1];
+    const subscription = listen.mock.results[listen.mock.results.length - 1].value;
+    expect(event).toBe('hardwareBackPress');
+    act(() => {
+      expect(goBack({ type: event, timeStamp: 0 })).toBe(true);
+    });
+    expect(findByLabel(root, 'Worksheet App')).toHaveLength(1);
+    expect(subscription.remove).toHaveBeenCalledTimes(1);
+  });
+
   // story: e02s06
   it('preserves edits and exports the preview HTML only when requested', async () => {
     const { printToFileAsync } = require<typeof import('expo-print')>('expo-print');
     const root = renderApp().root;
     act(() => findByLabel(root, 'Letters input')[0].props.onChangeText('Z'));
     press(findByLabel(root, 'Preview Worksheet')[0]);
+    expect(findByLabel(root, 'Worksheet App')).toHaveLength(0);
     const html = findByLabel(root, 'Worksheet preview')[0].props.source.html;
     expect(html).toContain('<section');
     expect(printToFileAsync).not.toHaveBeenCalled();
