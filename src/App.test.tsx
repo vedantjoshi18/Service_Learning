@@ -6,6 +6,7 @@ import { act, create, ReactTestInstance, ReactTestRenderer } from 'react-test-re
 
 jest.mock('react-native', () => ({
   View: 'View',
+  Modal: 'Modal',
   Text: 'Text',
   TextInput: 'TextInput',
   Button: 'Button',
@@ -15,6 +16,8 @@ jest.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   Alert: { alert: jest.fn() },
 }));
+
+jest.mock('react-native-webview', () => ({ WebView: 'WebView' }));
 
 jest.mock('expo-print', () => ({
   printToFileAsync: jest.fn(async () => ({
@@ -72,6 +75,22 @@ async function pressAsync(component: ReactTestInstance) {
 }
 
 describe('App', () => {
+  // story: e02s06
+  it('preserves edits and exports the preview HTML only when requested', async () => {
+    const { printToFileAsync } = require<typeof import('expo-print')>('expo-print');
+    const root = renderApp().root;
+    act(() => findByLabel(root, 'Letters input')[0].props.onChangeText('Z'));
+    press(findByLabel(root, 'Preview Worksheet')[0]);
+    const html = findByLabel(root, 'Worksheet preview')[0].props.source.html;
+    expect(html).toContain('<section');
+    expect(printToFileAsync).not.toHaveBeenCalled();
+    press(findByLabel(root, 'Back to editing')[0]);
+    expect(findByLabel(root, 'Worksheet preview')).toHaveLength(0);
+    expect(findByLabel(root, 'Letters input')[0].props.value).toBe('Z');
+    await pressAsync(findByLabel(root, 'Generate PDF button')[0]);
+    expect(printToFileAsync).toHaveBeenCalledWith(expect.objectContaining({ html }));
+  });
+
   it('renders without crashing', () => {
     const renderer = renderApp();
     expect(renderer).toBeTruthy();

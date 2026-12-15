@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import {
   View,
+  Modal,
   Text,
   TextInput,
   Button,
@@ -17,6 +18,7 @@ import { whichIsBiggerTemplate } from './templates/which-is-bigger';
 import { generateMultipleVersions } from './render/generate-multiple-versions';
 import { renderMultipleVersionsHtml } from './render/render-multiple';
 import { exportWorksheetPdf } from './pdf/export-worksheet-pdf';
+import { WorksheetPreview } from './preview/WorksheetPreview';
 
 type TemplateId = 'alphabet' | 'match' | 'bigger';
 
@@ -70,6 +72,9 @@ export default function App() {
   const [fontSize, setFontSize] = useState(alphabetWritingPracticeTemplate.defaultFontSize);
   const [versions, setVersions] = useState(1);
   const [uri, setUri] = useState<string | null>(null);
+  // story: e02s06
+  const [previewHtml, setPreviewHtml] = useState<string | null>(null);
+  const closePreview = () => setPreviewHtml(null);
 
   const buildTemplate = () => {
     if (templateId === 'alphabet') {
@@ -90,25 +95,29 @@ export default function App() {
     };
   };
 
-  const handleGenerate = async () => {
+  const handleWorksheet = async (action: 'preview' | 'generate'): Promise<void> => {
     const template = buildTemplate();
     if (
       ('defaultLetters' in template && template.defaultLetters.length === 0) ||
       ('defaultPairs' in template && template.defaultPairs.length === 0) ||
       ('defaultComparisons' in template && template.defaultComparisons.length === 0)
     ) {
-      Alert.alert('Missing content', 'Add at least one item before generating.');
+      Alert.alert('Missing content', 'Add at least one item to the worksheet.');
       return;
     }
     try {
       const safeVersions = Math.max(1, Math.min(20, Math.floor(versions) || 1));
       const pages = generateMultipleVersions(template, safeVersions);
       const html = renderMultipleVersionsHtml(pages, 'Worksheet');
+      if (action === 'preview') {
+        setPreviewHtml(html);
+        return;
+      }
       const result = await exportWorksheetPdf(html);
       setUri(result.uri);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      Alert.alert('Generate failed', message || 'Unknown error');
+      Alert.alert(action === 'preview' ? 'Preview failed' : 'Generate failed', message || 'Unknown error');
     }
   };
 
@@ -132,7 +141,7 @@ export default function App() {
   };
 
   return (
-    <ScrollView style={styles.container} accessibilityLabel="Worksheet App">
+    <ScrollView style={styles.container} accessibilityLabel="Worksheet App" keyboardShouldPersistTaps="handled">
       <Text style={styles.title} accessibilityLabel="App title">
         Worksheet App
       </Text>
@@ -226,11 +235,23 @@ export default function App() {
         accessibilityRole="adjustable"
       />
 
-      <Button
-        title="Generate PDF"
-        onPress={handleGenerate}
-        accessibilityLabel="Generate PDF button"
-      />
+      <Button title="Preview Worksheet" accessibilityLabel="Preview Worksheet"
+        onPress={() => handleWorksheet('preview')} />
+      {previewHtml !== null && (
+        <Modal animationType="slide" onRequestClose={closePreview}>
+          <View style={styles.preview}>
+            <Button title="Back to editing" accessibilityLabel="Back to editing" onPress={closePreview} />
+            <WorksheetPreview html={previewHtml} />
+          </View>
+        </Modal>
+      )}
+      <View style={styles.shareRow}>
+        <Button
+          title="Generate PDF"
+          onPress={() => handleWorksheet('generate')}
+          accessibilityLabel="Generate PDF button"
+        />
+      </View>
       {uri && (
         <View style={styles.shareRow}>
           <Button
@@ -245,6 +266,7 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  preview: { flex: 1, paddingTop: 56, backgroundColor: 'white' },
   container: {
     padding: 16,
     flex: 1,
